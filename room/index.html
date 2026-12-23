@@ -47,6 +47,7 @@
       overflow: hidden;
       user-select: none; -webkit-user-select: none; -webkit-touch-callout: none;
       touch-action: none;
+      image-rendering: pixelated;
     }
     .stage canvas { display: block; outline: none; }
 
@@ -262,6 +263,18 @@
     <p class="fallback" id="fallback" hidden>Your browser can't draw the 3D room.</p>
     <noscript><p class="fallback">The room needs JavaScript.</p></noscript>
   </div>
+  <script>
+    // Show the room straight away: the last snapshot of the opening view at this
+    // time of day (taken by main.js), until the live one draws over it.
+    try {
+      const st = document.getElementById('stage');
+      const s = JSON.parse(localStorage.getItem('room:snap:' + Math.floor(new Date().getHours() / 3)));
+      if (s && !location.search && !location.hash && s.w === st.clientWidth && s.h === st.clientHeight
+        && s.dark === matchMedia('(prefers-color-scheme: dark)').matches) {
+        st.style.background = `url(${s.url}) center / ${s.cw}px ${s.ch}px no-repeat`;
+      }
+    } catch { /* no snapshot yet */ }
+  </script>
   <div class="clock" id="clock" hidden>
     <span class="clock-icon" id="clock-icon"></span>
     <input type="range" id="clock-range" min="0" max="24" step="0.25" aria-label="Time of day in the room">

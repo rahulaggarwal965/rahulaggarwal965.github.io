@@ -6,11 +6,12 @@ import { buildPlant, animatePlant, setPlantLayer } from './flora.js';
 import { Wind, Streaks } from './wind.js';
 import { Environment, roomTime, formatHour } from './env.js';
 import { Mirror } from './mirror.js';
-import { loadWeather, sample } from './weather.js';
+import { loadWeather, cachedWeather, sample } from './weather.js';
 import { loadPlants, loadPublicLog, Gardener } from './store.js';
 import { UI, icon } from './ui.js';
 import { lerp } from './util.js';
 
+performance.mark('room:modules'); // every module has loaded and run
 const $ = (id) => document.getElementById(id);
 const stage = $('stage');
 const canvas = $('room');
@@ -68,6 +69,8 @@ function webgl2() {
 
 function init3D() {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
+  // don't wait on each shader to compile to check it for errors
+  renderer.debug.checkShaderErrors = false;
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFShadowMap;
   renderer.shadowMap.autoUpdate = false;
@@ -282,8 +285,39 @@ function init3D() {
     mirror.render(renderer, scene, camera, withAllWalls);
     pipeline.render(scene, fxScene, camera, { hidden: room.hidden, hasHover: !!state.hovered, hasSelect: !!state.selected });
     ui.positionTags(project);
+    if (wantSnap) { wantSnap = false; snapshot(); }
+    if (!drawn) {
+      drawn = true;
+      performance.mark('room:first-frame');
+      stage.style.background = '';
+      setTimeout(() => (wantSnap = true), 2500);
+    }
   }
+  let drawn = false, wantSnap = false;
   requestAnimationFrame(frame);
+  setInterval(() => (wantSnap = true), 10 * 60 * 1000);
+
+  // A snapshot of the opening view, kept per three-hour slot of the day, that
+  // index.html paints before any of this has loaded, so a launch from the home
+  // screen shows the room at once. Taken right after a render (the drawing
+  // buffer isn't kept), at one pixel per art pixel, and only of the untouched view.
+  function snapshot() {
+    const atHome = camera.zoom === home.zoom && controls.target.distanceTo(home.target) < 1e-3
+      && Math.abs(controls.getAzimuthalAngle() - home.azimuth) < 1e-3 && Math.abs(controls.getPolarAngle() - home.polar) < 1e-3;
+    if (!atHome || state.selected || state.hovered || tween || override != null || forced != null) return;
+    const lw = canvasBox.w / px, lh = canvasBox.h / px;
+    const c = document.createElement('canvas');
+    c.width = lw;
+    c.height = lh;
+    const g = c.getContext('2d');
+    g.imageSmoothingEnabled = false;
+    g.drawImage(canvas, 0, 0, lw, lh);
+    const snap = {
+      w: stage.clientWidth, h: stage.clientHeight, cw: canvasBox.w, ch: canvasBox.h,
+      dark: matchMedia('(prefers-color-scheme: dark)').matches, url: c.toDataURL('image/png'),
+    };
+    try { localStorage.setItem(`room:snap:${Math.floor(new Date().getHours() / 3)}`, JSON.stringify(snap)); } catch { /* full or blocked */ }
+  }
 
   // handy when poking at it from the console
   window.__room = { scene, camera, controls, env, wind, streaks, state, pipeline, renderer, mirror };
@@ -292,6 +326,7 @@ function init3D() {
 
 // ----------------------------------------------------------------- boot
 
+// The latest log: from GitHub for the gardener, otherwise the published copy.
 async function loadEvents(quiet = false) {
   if (state.gardener.signedIn) {
     try {
@@ -301,19 +336,23 @@ async function loadEvents(quiet = false) {
       if (!quiet) ui.toast(`Couldn't read the log from GitHub (${e.message}). Showing the published copy.`);
     }
   }
-  state.events = await loadPublicLog();
+  state.events = await loadPublicLog({ fresh: true });
 }
 
 async function main() {
-  const defs = await loadPlants();
+  // Draw from whatever is cached first (plants, log, weather); the fresh log and
+  // weather follow a moment later and only change the labels and the sky.
+  const [defs, events] = await Promise.all([loadPlants(), loadPublicLog()]);
   state.plants = defs.map((def) => ({ def }));
+  state.events = events;
+  state.weather = cachedWeather();
   ui = new UI(state, { onSelect: select, onHover: hover, onAction });
-
-  await loadEvents();
+  performance.mark('room:data');
 
   if (webgl2()) {
     try {
       view = init3D();
+      performance.mark('room:scene');
     } catch (e) {
       console.error(e);
       $('fallback').hidden = false;
@@ -334,6 +373,7 @@ async function main() {
   };
   refreshWeather();
   setInterval(refreshWeather, 15 * 60 * 1000);
+  loadEvents().then(() => ui.render());
 
   // /room/#monstera opens with that plant selected
   // On the home screen the app is resumed rather than reloaded, so catch up on

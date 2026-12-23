@@ -36,6 +36,12 @@ function parse(j) {
   };
 }
 
+// Whatever was fetched last, however old: enough to draw the first frame in
+// the right weather while the real thing loads.
+export function cachedWeather() {
+  try { return parse(JSON.parse(localStorage.getItem(CACHE_KEY)).json); } catch { return null; }
+}
+
 // Returns null when the weather can't be fetched; everything works without it.
 export async function loadWeather() {
   let cached = null;

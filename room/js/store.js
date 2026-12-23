@@ -15,15 +15,17 @@ const storage = {
   del(k) { try { localStorage.removeItem(k); } catch { /* private mode */ } },
 };
 
+// The service worker answers plain requests from its cache straight away and
+// sends `fresh` ones (no-store) to the network.
 export async function loadPlants() {
-  const r = await fetch('plants.json', { cache: 'no-cache' });
+  const r = await fetch('plants.json');
   if (!r.ok) throw new Error(`plants.json: ${r.status}`);
   return (await r.json()).plants;
 }
 
-export async function loadPublicLog() {
+export async function loadPublicLog({ fresh = false } = {}) {
   try {
-    const r = await fetch('log.json', { cache: 'no-cache' });
+    const r = await fetch('log.json', { cache: fresh ? 'no-store' : 'default' });
     if (!r.ok) return [];
     return (await r.json()).events ?? [];
   } catch {
