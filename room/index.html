@@ -2,9 +2,18 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>My room — Rahul Aggarwal</title>
   <meta name="description" content="My room">
+  <!-- installable: Share → Add to Home Screen on iOS -->
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="apple-touch-icon" href="apple-touch-icon.png">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="My room">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="theme-color" content="#faf3e0" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#1c1813" media="(prefers-color-scheme: dark)">
   <link rel="stylesheet" href="/style.css">
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/silkscreen@5.2.8/400.css">
   <script type="importmap">
@@ -29,13 +38,14 @@
     }
 
     [hidden] { display: none !important; }
-    html, body { height: 100%; overflow: hidden; background: var(--bg); }
+    html, body { height: 100%; overflow: hidden; background: var(--bg); overscroll-behavior: none; }
+    body { -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
 
     .stage {
       position: fixed; inset: 0;
       display: grid; place-items: center;
       overflow: hidden;
-      user-select: none; -webkit-user-select: none;
+      user-select: none; -webkit-user-select: none; -webkit-touch-callout: none;
       touch-action: none;
     }
     .stage canvas { display: block; outline: none; }
@@ -71,7 +81,7 @@
 
     /* --------------------------------------------------------- clock */
     .clock {
-      position: fixed; left: 12px; bottom: calc(12px + env(safe-area-inset-bottom, 0px)); z-index: 2;
+      position: fixed; left: calc(12px + env(safe-area-inset-left, 0px)); bottom: calc(12px + env(safe-area-inset-bottom, 0px)); z-index: 2;
       display: flex; align-items: center; gap: 8px;
       padding: 5px 10px 5px 7px;
       font: 8px/1 var(--px); color: var(--fg); background: var(--bg);
@@ -108,7 +118,10 @@
 
     /* ------------------------------------------------------- sidebar */
     .card {
-      position: fixed; top: 12px; right: 12px; bottom: 12px;
+      position: fixed;
+      top: calc(12px + env(safe-area-inset-top, 0px));
+      right: calc(12px + env(safe-area-inset-right, 0px));
+      bottom: calc(12px + env(safe-area-inset-bottom, 0px));
       width: min(360px, calc(100vw - 24px)); overflow: auto; overscroll-behavior: contain;
       animation: slide-in 0.2s steps(4) both;
       background: var(--bg); color: var(--fg);
@@ -211,7 +224,7 @@
     #login-msg { color: var(--late); min-height: 1.2em; margin: 0.4rem 0 0; font-size: 0.9rem; }
 
     .toast {
-      position: fixed; left: 50%; bottom: 20px; transform: translateX(-50%);
+      position: fixed; left: 50%; bottom: calc(20px + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%);
       display: flex; gap: 12px; align-items: baseline;
       background: var(--fg); color: var(--bg);
       padding: 8px 14px; font-size: 15px;
@@ -229,10 +242,17 @@
         animation-name: slide-up;
       }
       @keyframes slide-up { from { transform: translateY(24px); opacity: 0; } }
-      .clock { top: calc(12px + env(safe-area-inset-top, 0px)); bottom: auto; right: 12px; }
+      .clock { top: calc(12px + env(safe-area-inset-top, 0px)); bottom: auto; right: calc(12px + env(safe-area-inset-right, 0px)); }
       .clock input[type="range"] { flex: 1; width: auto; min-width: 0; }
     }
     @media (prefers-reduced-motion: reduce) { .card { animation: none; } }
+
+    /* launched from the home screen: no way back to the rest of the site from
+       inside the app, so drop the link that would leave it */
+    @media (display-mode: standalone) {
+      .card-foot a[href="/"] { display: none; }
+      .card-foot { justify-content: flex-end; }
+    }
   </style>
 </head>
 <body>

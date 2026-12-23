@@ -126,7 +126,8 @@ function init3D() {
     mirror.setSize(lw, lh);
     env.setPixelRatio(dpr);
     const aspect = lw / lh;
-    const halfH = Math.max(2.85, 3.8 / aspect);
+    // landscape: fit the height; portrait (phones): fit the width, a little tighter
+    const halfH = Math.max(2.85, (aspect < 1 ? 3.05 : 3.8) / aspect);
     Object.assign(camera, { top: halfH, bottom: -halfH, left: -halfH * aspect, right: halfH * aspect });
     camera.updateProjectionMatrix();
     canvasBox = { x: (w - lw * px) / 2, y: (h - lh * px) / 2, w: lw * px, h: lh * px };
@@ -291,21 +292,24 @@ function init3D() {
 
 // ----------------------------------------------------------------- boot
 
+async function loadEvents(quiet = false) {
+  if (state.gardener.signedIn) {
+    try {
+      state.events = (await state.gardener.read()).events;
+      return;
+    } catch (e) {
+      if (!quiet) ui.toast(`Couldn't read the log from GitHub (${e.message}). Showing the published copy.`);
+    }
+  }
+  state.events = await loadPublicLog();
+}
+
 async function main() {
   const defs = await loadPlants();
   state.plants = defs.map((def) => ({ def }));
   ui = new UI(state, { onSelect: select, onHover: hover, onAction });
 
-  if (state.gardener.signedIn) {
-    try {
-      state.events = (await state.gardener.read()).events;
-    } catch (e) {
-      state.events = await loadPublicLog();
-      ui.toast(`Couldn't read the log from GitHub (${e.message}). Showing the published copy.`);
-    }
-  } else {
-    state.events = await loadPublicLog();
-  }
+  await loadEvents();
 
   if (webgl2()) {
     try {
@@ -332,11 +336,34 @@ async function main() {
   setInterval(refreshWeather, 15 * 60 * 1000);
 
   // /room/#monstera opens with that plant selected
+  // On the home screen the app is resumed rather than reloaded, so catch up on
+  // waterings logged elsewhere and on the weather when it comes back.
+  let seen = Date.now();
+  document.addEventListener('visibilitychange', async () => {
+    if (document.hidden || Date.now() - seen < 60 * 1000) return;
+    seen = Date.now();
+    await loadEvents(true);
+    view?.applyTime();
+    ui.render();
+    refreshWeather();
+  });
+
   const linked = state.plants.find((p) => p.def.id === decodeURIComponent(location.hash.slice(1)));
   if (linked) select(linked);
 }
 
-main().catch((e) => {
+// Offline support and a quick start from the home screen (sw.js). The first
+// visit isn't served by the worker yet, so once everything has loaded, hand it
+// the list of what this page fetched to keep.
+function registerWorker() {
+  if (!('serviceWorker' in navigator)) return;
+  navigator.serviceWorker.register('sw.js').then(() => navigator.serviceWorker.ready).then((reg) => {
+    const urls = performance.getEntriesByType('resource').map((e) => e.name).concat(location.href.split('#')[0]);
+    reg.active?.postMessage({ cache: urls });
+  }).catch((e) => console.warn('service worker:', e));
+}
+
+main().then(registerWorker).catch((e) => {
   console.error(e);
   $('fallback').hidden = false;
   $('fallback').textContent = `Something went wrong loading the plants: ${e.message}`;

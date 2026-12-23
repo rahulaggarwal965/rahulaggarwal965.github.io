@@ -7,6 +7,7 @@ room/
 ├── index.html      page + styles
 ├── plants.json     the plants: names, care info, schedules, where they sit in the room
 ├── log.json        care events (written by the page, or by hand)
+├── manifest.webmanifest, sw.js, *icon*.png   home-screen app (see below)
 └── js/
     ├── main.js     boot, camera/orbit limits, picking, render loop
     ├── pixel.js    low-res render + outline/selection composite
@@ -21,6 +22,15 @@ room/
     ├── store.js    loading + GitHub commits for the gardener
     └── ui.js       plant tags, sidebar, sign-in
 ```
+
+## On the phone's home screen
+
+The page installs as an app: in Safari on the iPhone, Share → **Add to Home Screen**. It then opens fullscreen with its own icon, and without the "← home" link.
+
+- `sw.js` caches everything the page loads. The site's own files (modules, `plants.json`, `log.json`) are network first, so a deploy or a watering shows up on the next launch and the cache is only used offline; three.js and the font are pinned versions, so cache first. The GitHub API and the weather are never cached. Bump `CACHE` in `sw.js` to throw the cache away.
+- Coming back to the app resumes it rather than reloading it, so `main.js` refetches the log and the weather when it becomes visible again.
+- The home-screen app has its own storage, separate from Safari, so sign in as the gardener once inside it.
+- The icon is drawn by `tools/room_icon.py` (`uv run --with pillow python tools/room_icon.py room`).
 
 ## Logging care (gardener mode)
 
