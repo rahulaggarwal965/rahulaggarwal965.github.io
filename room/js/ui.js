@@ -69,6 +69,7 @@ export class UI {
     }
 
     this.card.addEventListener('click', (e) => this.cardClick(e));
+    this.sheetDrag(() => onSelect(null));
     $('login-form').addEventListener('submit', (e) => this.submitLogin(e));
     $('login-cancel').addEventListener('click', () => $('login').close());
     document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && this.s.selected && !$('login').open) onSelect(null); });
@@ -134,6 +135,17 @@ export class UI {
   renderCard() {
     const p = this.s.selected;
     if (!p) { this.card.hidden = true; return; }
+    // A refresh can land while the card is in use (the log arriving after
+    // launch, the app coming back to the front): keep its scroll, the chosen
+    // day and a half-written note.
+    const same = !this.card.hidden && this.card.dataset.showing === p.def.id;
+    const keep = same && {
+      scroll: this.card.scrollTop,
+      when: this.card.querySelector('[data-when]')?.value,
+      note: this.card.querySelector('.note-form:not([hidden]) input')?.value,
+      focus: this.card.contains(document.activeElement) && document.activeElement.name === 'note' ? 'note' : null,
+    };
+    this.card.dataset.showing = p.def.id;
     const d = p.def, st = p.status, fs = feedStatus(d, this.s.events);
     const notes = eventsFor(d, this.s.events).filter((e) => e.type === 'note').slice(-3).reverse();
     const signedIn = this.s.gardener.signedIn;
@@ -183,6 +195,49 @@ export class UI {
       const text = form.note.value.trim();
       if (text) this.act('note', text);
     });
+    if (keep) {
+      const when = this.card.querySelector('[data-when]');
+      if (when && keep.when != null) when.value = keep.when;
+      if (form && keep.note != null) { form.hidden = false; form.note.value = keep.note; }
+      if (keep.focus === 'note') form?.note.focus({ preventScroll: true });
+      this.card.scrollTop = keep.scroll;
+    } else {
+      this.card.scrollTop = 0;
+    }
+  }
+
+  // Phones: the card is a bottom sheet; pulling it down from the top of its
+  // scroll closes it.
+  sheetDrag(close) {
+    const c = this.card, phone = matchMedia('(max-width: 760px)');
+    let y0 = null, dy = 0;
+    c.addEventListener('touchstart', (e) => {
+      y0 = phone.matches && c.scrollTop <= 0 && e.touches.length === 1 && !e.target.closest('input, select') ? e.touches[0].clientY : null;
+      dy = 0;
+    }, { passive: true });
+    c.addEventListener('touchmove', (e) => {
+      if (y0 == null) return;
+      dy = e.touches[0].clientY - y0;
+      if (dy <= 0 || c.scrollTop > 0) { y0 = dy > 0 ? y0 : null; c.style.transform = ''; return; }
+      e.preventDefault(); // pulling the sheet, not scrolling it
+      c.classList.add('dragging');
+      c.style.transform = `translateY(${Math.round(dy / 2) * 2}px)`;
+    }, { passive: false });
+    const end = () => {
+      if (y0 == null) return;
+      y0 = null;
+      c.classList.remove('dragging');
+      if (dy > 90) {
+        c.style.transform = '';
+        close();
+      } else if (dy > 0) {
+        c.classList.add('settle');
+        c.style.transform = '';
+        setTimeout(() => c.classList.remove('settle'), 200);
+      }
+    };
+    c.addEventListener('touchend', end);
+    c.addEventListener('touchcancel', end);
   }
 
   // How the weather since the last watering is changing the schedule.

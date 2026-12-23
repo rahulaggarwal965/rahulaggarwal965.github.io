@@ -39,7 +39,8 @@
 
     [hidden] { display: none !important; }
     html, body { height: 100%; overflow: hidden; background: var(--bg); overscroll-behavior: none; }
-    body { -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
+    /* it's an app, not a document: pinching moves the camera, never the page */
+    body { -webkit-tap-highlight-color: transparent; touch-action: pan-x pan-y; }
 
     .stage {
       position: fixed; inset: 0;
@@ -73,8 +74,6 @@
     }
     .tag.selected { background: var(--fg); color: var(--bg); }
     .tag.selected .px path:first-child { fill: var(--bg); }
-    .tag:hover { color: var(--link); }
-    .tag.selected:hover { color: var(--bg); }
     .px.bounce { animation: bounce 1s steps(2, jump-none) infinite; }
     @keyframes bounce { 50% { transform: translateY(-2px); } }
 
@@ -117,6 +116,8 @@
     }
     .clock input[type="range"]:focus-visible { outline: 2px solid var(--link); outline-offset: 2px; }
 
+    .home-btn { position: fixed; z-index: 2; left: calc(12px + env(safe-area-inset-left, 0px)); bottom: calc(52px + env(safe-area-inset-bottom, 0px)); }
+
     /* ------------------------------------------------------- sidebar */
     .card {
       position: fixed;
@@ -139,7 +140,6 @@
       font: 8px/1 var(--px); color: var(--muted); background: none;
       border: 2px solid var(--rule); padding: 3px 5px 3px 3px; cursor: pointer;
     }
-    .switch button:hover { color: var(--fg); border-color: var(--fg); }
     .switch button.on { color: var(--bg); background: var(--fg); border-color: var(--fg); }
     .switch button.on .px path:first-child { fill: var(--bg); }
     .card-foot {
@@ -148,13 +148,11 @@
       font-size: 0.85rem;
     }
     .card-foot a { color: var(--muted); }
-    .card-foot a:hover { color: var(--link); }
     .card .latin { margin: 0 0 0.75rem; color: var(--muted); }
     .card .close {
       position: absolute; top: 6px; right: 8px;
       background: none; border: 0; font: 22px/1 var(--px); color: var(--muted); cursor: pointer;
     }
-    .card .close:hover { color: var(--fg); }
     .eyebrow { font: 8px/1.4 var(--px); color: var(--muted); margin: 0; padding-right: 1.5rem; }
     .water { margin: 0.5rem 0 0.75rem; }
     .water-label { margin: 0.4rem 0 0.1rem; font-weight: 600; }
@@ -203,12 +201,10 @@
       box-shadow: 2px 2px 0 var(--fg);
       cursor: pointer;
     }
-    .px-btn:hover { color: var(--link); }
     .px-btn:active { transform: translate(2px, 2px); box-shadow: none; }
     .px-btn.primary { background: var(--water); color: #fff; }
     .px-btn:disabled { opacity: 0.5; cursor: wait; }
     .link-btn { background: none; border: 0; padding: 0; font: inherit; color: var(--muted); cursor: pointer; text-decoration: underline; text-underline-offset: 2px; }
-    .link-btn:hover { color: var(--link); }
 
     /* -------------------------------------------------- dialog/toast */
     dialog {
@@ -220,7 +216,7 @@
     dialog::backdrop { background: rgba(20, 15, 10, 0.4); }
     dialog h2 { margin: 0 0 0.5rem; }
     dialog ol { padding-left: 1.2rem; }
-    dialog input { width: 100%; font: 14px ui-monospace, Menlo, monospace; padding: 6px 8px; color: var(--fg); background: var(--bg); border: 2px solid var(--fg); }
+    dialog input { width: 100%; font: 16px ui-monospace, Menlo, monospace; padding: 6px 8px; color: var(--fg); background: var(--bg); border: 2px solid var(--fg); }
     dialog .row-btns { display: flex; gap: 8px; justify-content: flex-end; margin-top: 0.9rem; }
     #login-msg { color: var(--late); min-height: 1.2em; margin: 0.4rem 0 0; font-size: 0.9rem; }
 
@@ -237,15 +233,53 @@
     @media (max-width: 760px) {
       /* bottom sheet on phones */
       .card {
-        top: auto; left: 0; right: 0; bottom: 0; width: auto; max-height: 62vh;
+        top: auto; left: 0; right: 0; bottom: 0; width: auto; max-height: 62vh; max-height: 62dvh;
+        padding-top: 22px;
         border-width: 2px 0 0; box-shadow: 0 -4px 0 var(--rule);
         padding-bottom: calc(16px + env(safe-area-inset-bottom, 0px));
         animation-name: slide-up;
       }
       @keyframes slide-up { from { transform: translateY(24px); opacity: 0; } }
+      /* drag it down to close (ui.js) */
+      .card::before {
+        content: ""; position: absolute; top: 8px; left: 50%; margin-left: -18px;
+        width: 36px; height: 4px; background: var(--rule);
+      }
+      .card.dragging { transition: none; }
+      .card.settle { transition: transform 0.15s steps(3); }
+      .toast { bottom: auto; top: calc(64px + env(safe-area-inset-top, 0px)); max-width: calc(100vw - 24px); }
       .clock { top: calc(12px + env(safe-area-inset-top, 0px)); bottom: auto; right: calc(12px + env(safe-area-inset-right, 0px)); }
       .clock input[type="range"] { flex: 1; width: auto; min-width: 0; }
+      .home-btn { left: auto; right: calc(12px + env(safe-area-inset-right, 0px)); bottom: calc(14px + env(safe-area-inset-bottom, 0px)); }
     }
+    @media (hover: hover) {
+      .tag:hover { color: var(--link); }
+      .tag.selected:hover { color: var(--bg); }
+      .switch button:hover { color: var(--fg); border-color: var(--fg); }
+      .card-foot a:hover { color: var(--link); }
+      .card .close:hover { color: var(--fg); }
+      .px-btn:hover { color: var(--link); }
+      .link-btn:hover { color: var(--link); }
+    }
+
+    /* touch screens: same look, bigger targets, and no zoom-on-focus (iOS zooms
+       into any field with text under 16px) */
+    @media (pointer: coarse) {
+      .tag::before { content: ""; position: absolute; inset: -7px -4px; }
+      .switch { gap: 8px; }
+      .switch button { padding: 8px 9px 8px 6px; }
+      .px-btn { padding: 11px 12px; }
+      .actions .when { font-size: 8px; }
+      .actions select, .note-form input { font-size: 16px; padding: 5px 8px; }
+      .card .close { top: 0; right: 0; width: 48px; height: 48px; }
+      .card-foot .link-btn, .card-foot a { padding: 10px 0; }
+      .clock { padding-block: 3px; }
+      .clock input[type="range"] { height: 34px; }
+      .clock input[type="range"]::-webkit-slider-thumb { width: 14px; height: 26px; margin-top: -12px; }
+      .clock .link-btn { padding: 10px 4px; }
+      .actions select { font: 16px/1.2 'Charter', 'Iowan Old Style', Georgia, serif; }
+    }
+
     @media (prefers-reduced-motion: reduce) { .card { animation: none; } }
 
     /* launched from the home screen: no way back to the rest of the site from
@@ -282,6 +316,7 @@
     <span class="clock-wx" id="clock-wx" hidden></span>
     <button type="button" class="link-btn" id="clock-now" hidden>now</button>
   </div>
+  <button type="button" class="px-btn home-btn" id="home-btn" hidden>whole room</button>
   <aside class="card" id="card" hidden aria-live="polite"></aside>
 
   <dialog id="login">

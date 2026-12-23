@@ -16,6 +16,8 @@ const $ = (id) => document.getElementById(id);
 const stage = $('stage');
 const canvas = $('room');
 const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
+// iOS zooms the page on pinch despite touch-action; the 3D view handles pinches itself
+document.addEventListener('gesturestart', (e) => e.preventDefault());
 
 const state = { plants: [], events: [], selected: null, hovered: null, gardener: new Gardener(), weather: null };
 let ui;
@@ -251,10 +253,28 @@ function init3D() {
     offset.copy(camera.position).sub(controls.target);
     controls.target.lerpVectors(tween.fromT, tween.toT, e);
     camera.position.copy(controls.target).add(offset);
+    if (tween.toA != null) {
+      offset.setFromSphericalCoords(offset.length(), lerp(tween.fromP, tween.toP, e), lerp(tween.fromA, tween.toA, e));
+      camera.position.copy(controls.target).add(offset);
+    }
     camera.zoom = lerp(tween.fromZ, tween.toZ, e);
     camera.updateProjectionMatrix();
     if (k >= 1) tween = null;
   }
+
+  // Back to the opening view. On a phone a stray pinch or swipe easily leaves
+  // you staring at a wall, so a button offers the way back whenever you've moved.
+  const offHome = (tol) => Math.abs(camera.zoom - home.zoom) > tol || controls.target.distanceTo(home.target) > tol
+    || Math.abs(controls.getAzimuthalAngle() - home.azimuth) > tol || Math.abs(controls.getPolarAngle() - home.polar) > tol;
+  function goHome() {
+    select(null);
+    tween = {
+      t0: performance.now(), dur: reduceMotion ? 1 : 750, fromT: controls.target.clone(), toT: home.target.clone(), fromZ: camera.zoom, toZ: home.zoom,
+      fromA: controls.getAzimuthalAngle(), toA: home.azimuth, fromP: controls.getPolarAngle(), toP: home.polar,
+    };
+  }
+  const homeBtn = $('home-btn');
+  homeBtn.addEventListener('click', goHome);
 
   // labels follow the plants, snapped to the art-pixel grid
   const v = new THREE.Vector3();
@@ -285,6 +305,8 @@ function init3D() {
     mirror.render(renderer, scene, camera, withAllWalls);
     pipeline.render(scene, fxScene, camera, { hidden: room.hidden, hasHover: !!state.hovered, hasSelect: !!state.selected });
     ui.positionTags(project);
+    const away = !tween && !state.selected && offHome(0.03);
+    if (homeBtn.hidden === away) homeBtn.hidden = !away;
     if (wantSnap) { wantSnap = false; snapshot(); }
     if (!drawn) {
       drawn = true;
@@ -302,9 +324,7 @@ function init3D() {
   // screen shows the room at once. Taken right after a render (the drawing
   // buffer isn't kept), at one pixel per art pixel, and only of the untouched view.
   function snapshot() {
-    const atHome = camera.zoom === home.zoom && controls.target.distanceTo(home.target) < 1e-3
-      && Math.abs(controls.getAzimuthalAngle() - home.azimuth) < 1e-3 && Math.abs(controls.getPolarAngle() - home.polar) < 1e-3;
-    if (!atHome || state.selected || state.hovered || tween || override != null || forced != null) return;
+    if (offHome(1e-3) || state.selected || state.hovered || tween || override != null || forced != null) return;
     const lw = canvasBox.w / px, lh = canvasBox.h / px;
     const c = document.createElement('canvas');
     c.width = lw;
@@ -320,7 +340,7 @@ function init3D() {
   }
 
   // handy when poking at it from the console
-  window.__room = { scene, camera, controls, env, wind, streaks, state, pipeline, renderer, mirror };
+  window.__room = { scene, camera, controls, env, wind, streaks, state, pipeline, renderer, mirror, ui };
   return { focus, applyTime };
 }
 

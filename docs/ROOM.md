@@ -30,6 +30,8 @@ The page installs as an app: in Safari on the iPhone, Share → **Add to Home Sc
 - `sw.js` caches everything the page loads. The site's own files (modules, `plants.json`, `log.json`) are network first, so a deploy or a watering shows up on the next launch and the cache is only used offline; three.js and the font are pinned versions, so cache first. The GitHub API and the weather are never cached. Bump `CACHE` in `sw.js` to throw the cache away.
 - Coming back to the app resumes it rather than reloading it, so `main.js` refetches the log and the weather when it becomes visible again.
 - The home-screen app has its own storage, separate from Safari, so sign in as the gardener once inside it.
+- Launching never waits on the network: the worker answers from its cache, the room draws from the cached plants, log and weather, and the fresh log (from GitHub when signed in) and weather follow once it's up. Before any module loads, `index.html` paints a snapshot of the opening view for the current three-hour slot of the day (`room:snap:*` in localStorage, retaken a few seconds after each launch). `performance.mark`s (`room:modules`, `room:data`, `room:scene`, `room:first-frame`) time a launch.
+- Touch: the card is a bottom sheet you can drag down to close; pinches move the camera, never the page; fields are 16px so iOS doesn't zoom into them; tap targets grow on touch screens; a "whole room" button brings the camera back after you've moved it.
 - The icon is drawn by `tools/room_icon.py` (`uv run --with pillow python tools/room_icon.py room`).
 
 ## Logging care (gardener mode)
